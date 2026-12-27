@@ -1,0 +1,60 @@
+diff --git a/src/graphics/command_processor.cpp b/src/graphics/command_processor.cpp
+index a744375..a16986f 100644
+--- a/src/graphics/command_processor.cpp
++++ b/src/graphics/command_processor.cpp
+@@ -1369,12 +1369,10 @@ bool CommandProcessor::ExecutePacketType3Draw(memory::RingBuffer* reader, uint32
+   reader->AdvanceRead(count_remaining * sizeof(uint32_t));
+ 
+   if (draw_succeeded) {
+-    auto viz_query = register_file_->Get<reg::PA_SC_VIZ_QUERY>();
+-    if (!(viz_query.viz_query_ena && viz_query.kill_pix_post_hi_z)) {
+-      // TODO(Triang3l): Don't drop the draw call completely if the vertex
+-      // shader has memexport.
+-      // TODO(Triang3l || JoelLinn): Handle this properly in the render
+-      // backends.
++    // Juiced 2 fix (as in Xenia Canary): VIZ survey draws (killed after hi-Z)
++    // are no longer dropped here. The backend skips them when they have no
++    // effect, but runs their vertex shader when it memexports (posed bodies).
++    {
+ 
+       bool major_mode_explicit =
+           xenos::IsMajorModeExplicit(vgt_draw_initiator.major_mode, vgt_draw_initiator.prim_type);
+diff --git a/src/graphics/d3d12/command_processor.cpp b/src/graphics/d3d12/command_processor.cpp
+index 19874a5..5b882b5 100644
+--- a/src/graphics/d3d12/command_processor.cpp
++++ b/src/graphics/d3d12/command_processor.cpp
+@@ -2294,6 +2294,18 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+   }
+   pipeline_cache_->AnalyzeShaderUcode(*vertex_shader);
+   bool memexport_used_vertex = vertex_shader->memexport_eM_written() != 0;
++  if (memexport_used_vertex) {
++    auto viz_query_log = regs.Get<reg::PA_SC_VIZ_QUERY>();
++    if (viz_query_log.viz_query_ena && viz_query_log.kill_pix_post_hi_z) {
++      static uint32_t viz_memexport_logged = 0;
++      if (viz_memexport_logged < 20) {
++        ++viz_memexport_logged;
++        REXGPU_WARN(
++            "Juiced 2: memexport draw inside a VIZ survey now runs (it used to be "
++            "dropped)");
++      }
++    }
++  }
+ 
+   // Pixel shader analysis.
+   bool primitive_polygonal = draw_util::IsPrimitivePolygonal(regs);
+diff --git a/src/graphics/util/draw.cpp b/src/graphics/util/draw.cpp
+index 305380e..222e686 100644
+--- a/src/graphics/util/draw.cpp
++++ b/src/graphics/util/draw.cpp
+@@ -55,6 +55,11 @@ bool IsRasterizationPotentiallyDone(const RegisterFile& regs, bool primitive_pol
+       !regs.Get<reg::RB_SURFACE_INFO>().surface_pitch) {
+     return false;
+   }
++  // Juiced 2 fix (as in Xenia Canary): geometry killed after hi-Z produces no
++  // pixels, but its vertex shader (and any memexport in it) still runs.
++  if (regs.Get<reg::PA_SC_VIZ_QUERY>().kill_pix_post_hi_z) {
++    return false;
++  }
+   if (primitive_polygonal) {
+     auto pa_su_sc_mode_cntl = regs.Get<reg::PA_SU_SC_MODE_CNTL>();
+     if (pa_su_sc_mode_cntl.cull_front && pa_su_sc_mode_cntl.cull_back) {

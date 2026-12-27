@@ -223,6 +223,16 @@ try {
     $patchFiles = @()
     if (Test-Path -LiteralPath $PatchDir) { $patchFiles = @(Get-ChildItem -LiteralPath $PatchDir -Filter "*.patch" -File | Sort-Object Name) }
     if ($patchFiles.Count -eq 0) { Ok "No SDK patches for this game" }
+    # When the set of patch files (or any patch's content) changed since the last run, reset
+    # the SDK source to the original first, so an updated patch never meets its old version.
+    $PatchStampFile = Join-Path $LocalDir "sdk-patches.stamp"
+    $patchStamp = $SdkCommit
+    foreach ($pf in $patchFiles) { $patchStamp += "|" + $pf.Name + ":" + (Get-FileHash -LiteralPath $pf.FullName -Algorithm SHA256).Hash }
+    $havePatchStamp = (Test-Path $PatchStampFile) -and ((Get-Content $PatchStampFile -Raw).Trim() -eq $patchStamp)
+    if (-not $havePatchStamp) {
+        Git-Run @("-C", $SdkDir, "checkout", "-q", "-f", "--", ".")
+        Ok "SDK source reset to the original (the patch set changed), applying all patches fresh"
+    }
     foreach ($pf in $patchFiles) {
         & git -C $SdkDir apply --reverse --check --whitespace=nowarn $pf.FullName 2>$null
         if ($LASTEXITCODE -eq 0) {
@@ -237,6 +247,7 @@ try {
             Ok ("Patch applied: " + $pf.Name)
         }
     }
+    Set-Content -Path $PatchStampFile -Value $patchStamp -Encoding ascii
 # ---- Build the SDK ----
     Write-Host ""
     Write-Host "--- Building the SDK (the slow step: expect a while the first time) ---"
@@ -263,6 +274,21 @@ try {
         }
         Set-Content -Path $StampFile -Value $stamp -Encoding ascii
     }
+
+    # ---- Regenerate the game's code when the recompiler changed ----
+    # The code generator keeps old generated code if only the recompiler changed, so the
+    # old code is deleted when the SDK version or a codegen_*.patch changes (as in NHL 2K8 Recompiled).
+    $CodegenStampFile = Join-Path $LocalDir "sdk-codegen.stamp"
+    $codegenStamp = $SdkCommit
+    foreach ($pf in ($patchFiles | Where-Object { $_.Name -like "codegen_*" })) { $codegenStamp += "|" + $pf.Name + ":" + (Get-FileHash -LiteralPath $pf.FullName -Algorithm SHA256).Hash }
+    $genDir = Join-Path $RepoRoot "generated\default"
+    if ((Test-Path $CodegenStampFile) -and ((Get-Content $CodegenStampFile -Raw).Trim() -eq $codegenStamp)) {
+        Ok "the recompiler did not change, so the generated code is kept"
+    } elseif (Test-Path -LiteralPath (Join-Path $genDir "sources.cmake")) {
+        Remove-Item -LiteralPath $genDir -Recurse -Force
+        Ok "old generated code removed; it will be regenerated with the updated recompiler"
+    }
+    Set-Content -Path $CodegenStampFile -Value $codegenStamp -Encoding ascii
 } catch {
     Bad $_.Exception.Message
 }

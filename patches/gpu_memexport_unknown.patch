@@ -1,0 +1,46 @@
+diff --git a/src/graphics/d3d12/command_processor.cpp b/src/graphics/d3d12/command_processor.cpp
+index 19874a5..60590e9 100644
+--- a/src/graphics/d3d12/command_processor.cpp
++++ b/src/graphics/d3d12/command_processor.cpp
+@@ -2545,11 +2545,17 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+     }
+   }
+   if (memexport_used && memexport_ranges_.empty()) {
+-    if (!shared_memory_->RequestRange(0, SharedMemory::kBufferSize)) {
+-      REXGPU_ERROR(
+-          "Failed to request full shared memory residency for unresolved "
+-          "memexport destinations");
+-      return false;
++    // Juiced 2 fix: like upstream Xenia, leave the shared memory alone when the
++    // export destinations are unknown. Uploading all of it here and then marking
++    // all of it as GPU-written after the draw also marked pages the game was
++    // writing at that moment (loading screens) as up to date, so that new data
++    // never reached the GPU (missing car panels on the first garage visit).
++    static uint32_t unresolved_memexport_logged = 0;
++    if (unresolved_memexport_logged < 20) {
++      ++unresolved_memexport_logged;
++      REXGPU_WARN(
++          "Juiced 2: memexport draw with unknown destinations (whole-memory "
++          "upload and GPU-write marking skipped)");
+     }
+   }
+ 
+@@ -2701,15 +2707,9 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
+     // when memexports should be awaited?
+     shared_memory_->MarkUAVWritesCommitNeeded();
+     // Invalidate textures in memexported memory and watch for changes.
+-    if (!memexport_ranges_.empty()) {
+-      for (const draw_util::MemExportRange& memexport_range : memexport_ranges_) {
+-        shared_memory_->RangeWrittenByGpu(memexport_range.base_address_dwords << 2,
+-                                          memexport_range.size_bytes);
+-      }
+-    } else {
+-      // Stream constants can be invalid or dynamic, so exact destinations may
+-      // be unknown. Keep invalidation conservative in this case.
+-      shared_memory_->RangeWrittenByGpu(0, SharedMemory::kBufferSize);
++    for (const draw_util::MemExportRange& memexport_range : memexport_ranges_) {
++      shared_memory_->RangeWrittenByGpu(memexport_range.base_address_dwords << 2,
++                                        memexport_range.size_bytes);
+     }
+     if (IsReadbackMemexportEnabled(REXCVAR_GET(d3d12_readback_memexport)) &&
+         !memexport_ranges_.empty()) {

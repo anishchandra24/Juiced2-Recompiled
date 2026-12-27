@@ -68,7 +68,7 @@ if (-not $failed) {
             if (-not (Test-Path $src)) { throw "missing in the SDK: $dll" }
             Copy-Item $src $DistDir -Force
         }
-        $bat = "@echo off`r`ncd /d `"%~dp0`"`r`nstart `"`" `"%~dp0juiced2.exe`" --game_data_root=`"$AssetsDir`" --gpu_plugin=xenos --mnk_mode=true --async_shader_compilation=false --readback_resolve=full --render_target_path_d3d12=rtv`r`n"
+        $bat = "@echo off`r`ncd /d `"%~dp0`"`r`nstart `"`" `"%~dp0juiced2.exe`" --game_data_root=`"$AssetsDir`" --gpu_plugin=xenos --mnk_mode=true --async_shader_compilation=false --readback_resolve=full --render_target_path_d3d12=rtv --occlusion_query_enable=false --readback_memexport=false --clear_memory_page_state=false --execute_unclipped_draw_vs_on_cpu=true`r`n"
         Set-Content -Path (Join-Path $DistDir "Launch Juiced 2.bat") -Value $bat -Encoding ascii
         Ok ("game built: dist\juiced2.exe ({0:N1} MB)" -f ((Get-Item (Join-Path $DistDir "juiced2.exe")).Length / 1MB))
     } catch {

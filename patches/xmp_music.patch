@@ -373,25 +373,35 @@ index a5e9088..d82b380 100644
    OnStateChanged();
    return X_E_SUCCESS;
  }
-@@ -204,6 +482,25 @@ void XmpApp::OnStateChanged() {
+@@ -204,6 +482,35 @@ void XmpApp::OnStateChanged() {
  
  X_HRESULT XmpApp::DispatchMessageSync(uint32_t message, uint32_t buffer_ptr,
                                        uint32_t buffer_length) {
 +  // When the player thread reports that a song ended, move on to the next one.
 +  // The game polls this app constantly, so this runs on a game thread.
++  // Juiced 2 makes 46 one-song playlists, sets "no repeat" and picks the next
++  // track itself once playback stops, so the end of a playlist must stop.
 +  if (MusicPlayer::Get().ConsumeEnded()) {
-+    bool advanced = false;
++    bool changed = false;
 +    {
 +      auto global_lock = global_critical_region_.Acquire();
 +      if (state_ == State::kPlaying && active_playlist_ && !active_playlist_->songs.empty()) {
-+        active_song_index_ = static_cast<int>(NextIndex(static_cast<size_t>(active_song_index_),
-+                                                        active_playlist_->songs.size(),
-+                                                        IsShuffle(playback_mode_)));
-+        PlaySong(*active_playlist_->songs[active_song_index_], volume_);
-+        advanced = true;
++        size_t count = active_playlist_->songs.size();
++        bool shuffle = IsShuffle(playback_mode_);
++        bool last = !shuffle && static_cast<size_t>(active_song_index_) + 1 >= count;
++        if (static_cast<uint32_t>(repeat_mode_) == 1 && (last || count == 1)) {
++          // XMP_REPEATMODE_NOREPEAT: the playlist is over; the game picks the next one.
++          REXKRNL_INFO("XMP: playlist finished (no repeat), now idle");
++          state_ = State::kIdle;
++        } else {
++          active_song_index_ = static_cast<int>(
++              NextIndex(static_cast<size_t>(active_song_index_), count, shuffle));
++          PlaySong(*active_playlist_->songs[active_song_index_], volume_);
++        }
++        changed = true;
 +      }
 +    }
-+    if (advanced) {
++    if (changed) {
 +      OnStateChanged();
 +    }
 +  }

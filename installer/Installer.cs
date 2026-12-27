@@ -573,7 +573,7 @@ namespace Juiced2Setup
                 Warn("The game was not found in " + dist + ". Click Install first.");
                 return;
             }
-            ProcessStartInfo psi = new ProcessStartInfo(exe, "--game_data_root=\"" + Path.Combine(dir, "assets") + "\" --gpu_plugin=xenos --mnk_mode=true --async_shader_compilation=false --readback_resolve=full --render_target_path_d3d12=rtv");
+            ProcessStartInfo psi = new ProcessStartInfo(exe, "--game_data_root=\"" + Path.Combine(dir, "assets") + "\" --gpu_plugin=xenos --mnk_mode=true --async_shader_compilation=false --readback_resolve=full --render_target_path_d3d12=rtv --occlusion_query_enable=false --readback_memexport=false --clear_memory_page_state=false --execute_unclipped_draw_vs_on_cpu=true");
             psi.WorkingDirectory = dist;
             psi.UseShellExecute = false;
             try { Process.Start(psi); }

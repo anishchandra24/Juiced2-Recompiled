@@ -69,7 +69,7 @@ if (-not $failed) {
             $ws = New-Object -ComObject WScript.Shell
             $lnk = $ws.CreateShortcut($lnkPath)
             $lnk.TargetPath = $exe
-            $lnk.Arguments = "--game_data_root=`"$AssetsDir`" --gpu_plugin=xenos --mnk_mode=true --async_shader_compilation=false --readback_resolve=full --render_target_path_d3d12=rtv"
+            $lnk.Arguments = "--game_data_root=`"$AssetsDir`" --gpu_plugin=xenos --mnk_mode=true --async_shader_compilation=false --readback_resolve=full --render_target_path_d3d12=rtv --occlusion_query_enable=false --readback_memexport=false --clear_memory_page_state=false --execute_unclipped_draw_vs_on_cpu=true"
             $lnk.WorkingDirectory = $DistDir
             if (Test-Path $distIco) { $lnk.IconLocation = $distIco + ",0" } else { $lnk.IconLocation = $exe + ",0" }
             $lnk.Description = "Juiced 2 Recompiled"

@@ -1,6 +1,6 @@
 # Juiced 2: Hot Import Nights Recompiled
 
-> **EARLY PREVIEW. THIS IS NOT A RELEASE-READY BUILD.** The game starts, plays and saves, and I have played Career from the rookie league through league 7. But it has known graphics problems: random missing or wrongly drawn parts on cars and characters, short black-screen flickers at some screen changes, and lag with many cars on screen. Handling can also feel off when the frame rate varies (the same handling issues prevalent in the PC version when making framerates higher). Please read "Known issues" below before you try it. These problems are being worked on.
+> **EARLY PREVIEW. THIS IS NOT A RELEASE-READY BUILD.** The game starts, plays and saves, and I have played Career from the rookie league through league 7. The black-screen flickers and the lag with many cars are fixed, but one known graphics problem remains: in the garage, parts of cars and characters can be missing or wildly stretched. Handling can also feel off when the frame rate varies (the same handling issues prevalent in the PC version when making framerates higher). Please read "Known issues" below before you try it. These problems are being worked on.
 
 A native Windows port of THQ's Juiced 2: Hot Import Nights for the Xbox 360, made with static recompilation via the ReXGlue SDK.
 
@@ -11,8 +11,14 @@ A native Windows port of THQ's Juiced 2: Hot Import Nights for the Xbox 360, mad
 This repository holds the pieces that make the ReXGlue SDK work with Juiced 2: the fix list that lets the recompiler find every function in the game, a small launcher program, and a set of patches to the SDK:
 
 - `codegen_vector_alias.patch`: fixes a code-generation bug where one vector instruction could overwrite its own input.
+- `codegen_dcbz128.patch`: makes the "clear a cache line" instruction clear the full 128 bytes, as on the Xbox 360 (Xenia Canary does the same).
+- `gpu_vertex_upload.patch`: makes sure changed vertex data always reaches the GPU before a draw, as in Xenia. Without it, cars and characters could be drawn with stale data (exploded or missing parts).
+- `gpu_memexport_unknown.patch` and `gpu_viz_kill_draws.patch`: handle two rare kinds of GPU draws the way Xenia and Xenia Canary do.
+- `graphics_speedups.patch`: less work per draw in the graphics code (taken from NHL 2K8 Recompiled).
 - `texture_mip_layout.patch`: corrects how the smaller mip levels of some textures are located in memory.
-- `xmp_music.patch`: adds music playback (the SDK does not play the game's music playlist on its own).
+- `xmp_music.patch`: adds music playback (the SDK does not play the game's music playlist on its own), including the game's track changes.
+
+The launchers also turn on or off a few graphics options where the SDK's defaults cause problems in this game (black flickers and lag): `--occlusion_query_enable=false --readback_memexport=false --clear_memory_page_state=false --execute_unclipped_draw_vs_on_cpu=true`.
 
 The launcher program (`src/`) also contains a workaround for a crash caused by the game releasing memory too early, hides the mouse pointer, takes the window icon from your own copy of the game, and writes a crash report to `juiced2_crash.txt` next to the game if it crashes. The game itself is translated on your own computer from your own copy.
 
@@ -34,18 +40,17 @@ Taken from the running port.
 
 Works:
 - Boots, menus, Career (played from the rookie league through league 7, including the league progression events), saving and loading, achievements
-- Music in the menus and during races
+- Music in the menus, in the garage (it changes tracks like on the console) and during races
 - Keyboard input
+- Split screen with two controllers (player 2 tested with a wired DualShock 4)
 
 Known issues:
-- **Random graphics corruption.** Parts of a scene can be drawn badly or not at all. When you enter the garage from the Career menu, the pole dancers in the club scene can be badly scrambled, large parts of the scene can be black and the car can be cut off, while the same screen looks fine when you return to it after an event. Cars can also show missing pieces: a door, hood, bumper or headlights. It is random and most often happens on the first Career load after starting the game. Quitting and starting the game again often gives a clean run (but not always). The cause has not been found yet.
-- **Short black flickers** at some screen changes: after pressing A on Career, on the Driver DNA Lab, and after crossing the finish line on the last lap.
-- **Lag with many cars on screen**, likely due to how many graphics are being rendered.
+- **Missing or stretched parts in the garage.** When you enter the garage, a part of your car (hood, bumper, a door or the tires) or of a pole dancer can be missing, or stretched into huge triangles across the screen. It is random and most often happens on the first garage visit after starting the game; leaving and entering again usually fixes it. While driving it has not been seen. The cause is being investigated: the game does draw the part, but with wrong data.
 - **Handling and acceleration can feel off** when the frame rate drops or is uneven. The cause is still being investigated.
 - A loud audio burst can happen at the start of a race.
 - The game crashes at the title screen when it runs on AMD Radeon integrated graphics (the only other graphics chip tested). On laptops with two graphics chips, Windows can pick the integrated one by default, so setup asks Windows to run the game on the high-performance chip (Settings, System, Display, Graphics). If it still crashes at the title screen, check that setting for `juiced2.exe`.
 - The first time you reach a new screen or track, there can be a short stutter while graphics shaders are prepared and saved.
-- Not tested: split-screen, downloadable content, and the end of Career.
+- Not tested: downloadable content and the end of Career. Earlier builds showed black 3D menus after a split-screen race; this has not been checked again since the flicker fix.
 - Online features do not work.
 
 ## Tested on
@@ -116,7 +121,7 @@ Keyboard mode is on in the launchers (`mnk_mode`). Defaults:
 
 ## How this was made
 
-This project was developed in a chat conversation with Claude, an AI assistant by Anthropic. Claude wrote the diagnostic commands, configuration fixes, code and patches. Claude had no access to the developer's computer: everything it wrote was copied in by hand, run and tested by me, the project owner (anishchandra24), who also reported what happened, supplied knowledge of the original game, and made all decisions. It has been tested by me on one PC (see "Tested on" above) and has not been reviewed by anyone else.
+This project was developed in a chat conversation with Claude, an AI assistant by Anthropic. Claude wrote the diagnostic commands, configuration fixes, code and patches. For the early work, everything Claude wrote was copied in by hand. Later, Claude read and edited files directly in the project folder through a file-access tool that I granted for my project folders; it could not run programs, so every command, build and test was run by me, the project owner (anishchandra24), who also reported what happened, supplied knowledge of the original game, and made all decisions. It has been tested by me on one PC (see "Tested on" above) and has not been reviewed by anyone else.
 
 ## Credits
 
